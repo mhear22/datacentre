@@ -1,7 +1,7 @@
 import { onUnmounted } from 'vue'
 import * as THREE from 'three'
 import type { PlacedRack, SupplierId } from '../types/game'
-import { createDetailedServer } from './createDetailedServer'
+import { createDetailedRack } from './createDetailedRack'
 
 interface SceneSnapshot {
   rows: number
@@ -260,14 +260,14 @@ export function useDataCenterScene(options: SceneOptions) {
       let mesh = rackMeshes.get(rack.id)
 
       if (!mesh) {
-        mesh = createDetailedServer(rackColor(rack))
+        mesh = createDetailedRack(rackColor(rack))
         mesh.userData.kind = 'rack'
         mesh.userData.rackId = rack.id
         mesh.userData.cross = createRackCross()
 
-        // Put the cross slightly above the server (server height is 0.2)
+        // Put the cross higher up because the rack is taller
         const cross = mesh.userData.cross as THREE.Group
-        cross.position.y = 0.08
+        cross.position.y = 0.8
         mesh.add(cross)
 
         rackGroup.add(mesh)
@@ -289,8 +289,9 @@ export function useDataCenterScene(options: SceneOptions) {
       }
 
       const basePosition = worldPosition(rack.x, rack.y, snapshot.rows, snapshot.cols)
-      // New height is 0.2, so Y should be 0.2/2 + 0.02 = 0.12.
-      mesh.position.set(basePosition.x, 0.12, basePosition.z)
+      // Original Y was 0.42 for a 0.8 tall box, meaning bottom is 0.02.
+      // New height is 1.4, so Y should be 1.4/2 + 0.02 = 0.72.
+      mesh.position.set(basePosition.x, 0.72, basePosition.z)
     }
   }
 
