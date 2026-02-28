@@ -1,0 +1,21 @@
+{
+  "name": "datacentre-game",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Standalone Data Centre management game frontend",
+  "scripts": {
+    "dev": "vite --host --port 3004",
+    "build": "vite build",
+    "preview": "vite preview --port 4176"
+  },
+  "dependencies": {
+    "three": "^0.182.0",
+    "vue": "^3.4.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^5.0.0",
+    "typescript": "^5.7.2",
+    "vite": "^5.0.0"
+  }
+}
