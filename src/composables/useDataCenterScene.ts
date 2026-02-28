@@ -1,6 +1,7 @@
 import { onUnmounted } from 'vue'
 import * as THREE from 'three'
 import type { PlacedRack, SupplierId } from '../types/game'
+import { createDetailedServer } from './createDetailedServer'
 
 interface SceneSnapshot {
   rows: number
@@ -80,20 +81,18 @@ const createRackCross = (): THREE.Group => {
   return crossGroup
 }
 
-const disposeRackMesh = (mesh: THREE.Mesh) => {
-  const material = mesh.material as THREE.MeshStandardMaterial
-  material.dispose()
-  mesh.geometry.dispose()
-
-  mesh.children.forEach((child) => {
-    if (!(child instanceof THREE.Mesh)) return
-    const childMaterial = child.material
-    if (Array.isArray(childMaterial)) {
-      childMaterial.forEach((entry) => entry.dispose())
-    } else {
-      childMaterial.dispose()
+const disposeRackMesh = (object: THREE.Object3D) => {
+  object.traverse((node) => {
+    if (node instanceof THREE.Mesh) {
+      if (node.geometry) node.geometry.dispose()
+      if (node.material) {
+        if (Array.isArray(node.material)) {
+          node.material.forEach((m) => m.dispose())
+        } else {
+          node.material.dispose()
+        }
+      }
     }
-    child.geometry.dispose()
   })
 }
 
@@ -123,7 +122,7 @@ export function useDataCenterScene(options: SceneOptions) {
   hoverMarker.visible = false
 
   const tileMeshes = new Map<string, THREE.Mesh>()
-  const rackMeshes = new Map<string, THREE.Mesh>()
+  const rackMeshes = new Map<string, THREE.Object3D>()
 
   let hoveredTileKey: string | null = null
   let currentSnapshot: SceneSnapshot | null = null
@@ -261,33 +260,37 @@ export function useDataCenterScene(options: SceneOptions) {
       let mesh = rackMeshes.get(rack.id)
 
       if (!mesh) {
-        const geometry = new THREE.BoxGeometry(0.72, 0.8, 0.72)
-        const material = new THREE.MeshStandardMaterial({
-          color: rackColor(rack),
-          metalness: 0.2,
-          roughness: 0.55
-        })
-
-        mesh = new THREE.Mesh(geometry, material)
+        mesh = createDetailedServer(rackColor(rack))
         mesh.userData.kind = 'rack'
         mesh.userData.rackId = rack.id
         mesh.userData.cross = createRackCross()
-        mesh.add(mesh.userData.cross as THREE.Group)
+
+        // Put the cross slightly above the server (server height is 0.2)
+        const cross = mesh.userData.cross as THREE.Group
+        cross.position.y = 0.08
+        mesh.add(cross)
 
         rackGroup.add(mesh)
         rackMeshes.set(rack.id, mesh)
       }
 
-      const material = mesh.material as THREE.MeshStandardMaterial
-      material.color.setHex(rackColor(rack))
-      material.emissive.setHex(snapshot.movingRackId === rack.id ? 0x1f2937 : 0x000000)
+      const activeColor = rackColor(rack)
+      mesh.traverse((node) => {
+        if (node instanceof THREE.Mesh && node.userData.isColoredDynamic) {
+          const material = node.material as THREE.MeshStandardMaterial
+          material.color.setHex(activeColor)
+          material.emissive.setHex(snapshot.movingRackId === rack.id ? 0x1f2937 : 0x000000)
+        }
+      })
+
       const cross = mesh.userData.cross as THREE.Group | undefined
       if (cross) {
         cross.visible = rack.movedToday
       }
 
       const basePosition = worldPosition(rack.x, rack.y, snapshot.rows, snapshot.cols)
-      mesh.position.set(basePosition.x, 0.42, basePosition.z)
+      // New height is 0.2, so Y should be 0.2/2 + 0.02 = 0.12.
+      mesh.position.set(basePosition.x, 0.12, basePosition.z)
     }
   }
 
@@ -304,12 +307,18 @@ export function useDataCenterScene(options: SceneOptions) {
 
     const intersections = raycaster.intersectObjects(
       [...rackGroup.children, ...tileGroup.children],
-      false
+      true
     )
 
     if (intersections.length === 0) return null
 
-    const object = intersections[0].object as THREE.Mesh
+    let object: THREE.Object3D | null = intersections[0].object
+    while (object && object.userData.kind !== 'rack' && object.userData.kind !== 'tile') {
+      object = object.parent
+    }
+
+    if (!object) return null
+
     const kind = object.userData.kind
 
     if (kind === 'rack') {
@@ -385,11 +394,11 @@ export function useDataCenterScene(options: SceneOptions) {
   }
 
   const startRenderLoop = () => {
-    if (!renderer || !scene || !camera) return
-
     const draw = () => {
       frameHandle = requestAnimationFrame(draw)
-      renderer.render(scene, camera)
+      if (renderer && scene && camera) {
+        renderer.render(scene, camera)
+      }
     }
 
     draw()

@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { LOCATIONS, LOCATION_BY_ID, SUPPLIER_BY_ID, SUPPLIERS } from './data/suppliers'
 import { useDataCenterGame } from './composables/useDataCenterGame'
 import { useDataCenterScene } from './composables/useDataCenterScene'
+import SpinningRack from './components/SpinningRack.vue'
 import type { DataCenterRunRecord, LocationId, RackOffer, SupplierId, SupplierOfferView } from './types/game'
 import techHubBackground from './assets/backgrounds/tech-hub-bg.svg'
 import suburbiaBackground from './assets/backgrounds/suburbia-bg.svg'
@@ -398,16 +399,12 @@ onUnmounted(() => {
   <div class="app-shell" :style="appShellStyle">
     <div class="location-background" aria-hidden="true"></div>
     <header class="top-bar" :class="{ inrun: game.state.phase !== 'setup', paused: game.state.paused }">
-      <a :href="MAIN_SITE_URL" class="home-link">← Main Site</a>
       <div class="top-summary">
         <h1>Data Centre</h1>
         <p>{{ runStatusLine }}</p>
         <p v-if="game.state.phase !== 'setup'" class="run-line">{{ runHeader }}</p>
       </div>
       <div class="top-actions">
-        <div class="auth-pill" :class="{ guest: !game.isAuthenticated.value }">
-          {{ game.isAuthenticated.value ? 'Authenticated saves enabled' : 'Guest mode' }}
-        </div>
         <div class="header-actions" v-if="game.state.phase === 'running'">
           <button class="secondary-btn" @click="game.togglePause">
             {{ game.state.paused ? 'Resume' : 'Pause' }}
@@ -462,6 +459,10 @@ onUnmounted(() => {
     </section>
 
     <section v-if="game.state.phase === 'setup'" class="setup-layout">
+      <div class="hero-rack-wrapper">
+        <SpinningRack />
+      </div>
+
       <article class="setup-card">
         <h2>Start New Run</h2>
         <p>Choose one location for this run. Location is locked once started.</p>
@@ -857,11 +858,21 @@ onUnmounted(() => {
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-columns: 1.5fr 1fr;
+  grid-template-columns: 1fr 1.5fr 1fr;
   gap: 14px;
   overflow: auto;
   min-height: 0;
   padding-right: 4px;
+}
+
+.hero-rack-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 400px;
+  border-radius: 14px;
+  border: 1px solid var(--location-panel-border);
+  background: var(--location-panel-bg);
 }
 
 .setup-card {
@@ -1443,6 +1454,10 @@ onUnmounted(() => {
 @media (max-width: 980px) {
   .setup-layout {
     grid-template-columns: 1fr;
+  }
+  
+  .hero-rack-wrapper {
+    min-height: 300px;
   }
 
   .location-grid {
