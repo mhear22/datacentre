@@ -142,7 +142,13 @@ const autosaveLabel = computed(() => {
 
 const runStatusLine = computed(() => {
   if (game.state.phase === 'setup') return 'Real-time rack hosting sim | 1 day = 60s'
-  return `Day ${game.state.day} · ${game.state.paused ? 'Paused' : 'Running'} · ${autosaveLabel.value}`
+  const speedLabel =
+    game.simulationSpeed.value === 'fast'
+      ? 'Fast (1s/day)'
+      : game.simulationSpeed.value === 'veryFast'
+        ? 'Very Fast (0.1s/day)'
+        : 'Normal (60s/day)'
+  return `Day ${game.state.day} · ${game.state.paused ? 'Paused' : 'Running'} · ${speedLabel} · ${autosaveLabel.value}`
 })
 
 const activeLocationId = computed<LocationId>(() => {
@@ -292,10 +298,6 @@ const removeSelectedRack = () => {
   game.removeSelectedRack()
 }
 
-const skipDay = async () => {
-  await game.skipToNextDay()
-}
-
 const onOfferDragStart = (offerId: string, event: DragEvent) => {
   draggedOfferId.value = offerId
 
@@ -404,7 +406,7 @@ onUnmounted(() => {
       </div>
       <div class="top-actions">
         <div class="auth-pill" :class="{ guest: !game.isAuthenticated.value }">
-          {{ game.isAuthenticated.value ? 'Authenticated saves enabled' : 'Guest run (non-persistent)' }}
+          {{ game.isAuthenticated.value ? 'Authenticated saves enabled' : 'Guest mode' }}
         </div>
         <div class="header-actions" v-if="game.state.phase === 'running'">
           <button class="secondary-btn" @click="game.togglePause">
@@ -413,7 +415,38 @@ onUnmounted(() => {
           <button class="secondary-btn" :disabled="!game.movingRackId.value" @click="removeSelectedRack">
             Remove Selected Rack
           </button>
-          <button class="secondary-btn" @click="skipDay">Next Day</button>
+          <div class="speed-control" role="group" aria-label="Simulation speed">
+            <button
+              class="speed-btn"
+              :class="{ 'is-active': game.simulationSpeed.value === 'normal' }"
+              :aria-pressed="game.simulationSpeed.value === 'normal'"
+              title="Normal speed (60s/day)"
+              @click="game.setSimulationSpeed('normal')"
+            >
+              <span class="speed-icon" aria-hidden="true">▶</span>
+              <span class="sr-only">Normal speed</span>
+            </button>
+            <button
+              class="speed-btn"
+              :class="{ 'is-active': game.simulationSpeed.value === 'fast' }"
+              :aria-pressed="game.simulationSpeed.value === 'fast'"
+              title="Fast speed (1s/day)"
+              @click="game.setSimulationSpeed('fast')"
+            >
+              <span class="speed-icon" aria-hidden="true">❯</span>
+              <span class="sr-only">Fast speed</span>
+            </button>
+            <button
+              class="speed-btn"
+              :class="{ 'is-active': game.simulationSpeed.value === 'veryFast' }"
+              :aria-pressed="game.simulationSpeed.value === 'veryFast'"
+              title="Very fast speed (0.1s/day)"
+              @click="game.setSimulationSpeed('veryFast')"
+            >
+              <span class="speed-icon speed-icon-double" aria-hidden="true">❯❯</span>
+              <span class="sr-only">Very fast speed</span>
+            </button>
+          </div>
           <button class="secondary-btn" v-if="game.isAuthenticated.value" @click="manualSave">
             Save Now
           </button>
@@ -947,6 +980,63 @@ onUnmounted(() => {
 .secondary-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+.speed-control {
+  display: inline-flex;
+  align-items: stretch;
+  border: 1px solid var(--location-button-border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--location-button-bg);
+}
+
+.speed-btn {
+  border: 0;
+  border-right: 1px solid var(--location-button-border);
+  background: transparent;
+  color: #cbd5e1;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 8px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.speed-btn:last-child {
+  border-right: 0;
+}
+
+.speed-btn:hover {
+  background: rgba(2, 6, 23, 0.3);
+}
+
+.speed-btn.is-active {
+  color: var(--location-accent);
+  background: rgba(2, 6, 23, 0.55);
+}
+
+.speed-icon {
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+
+.speed-icon-double {
+  letter-spacing: -0.05em;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
 }
 
 .danger-btn {

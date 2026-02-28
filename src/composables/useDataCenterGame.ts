@@ -27,7 +27,7 @@ import type {
 } from '../types/game'
 
 const DAY_DURATION_SECONDS = 60
-const TICK_MS = 1000
+const TICK_MS = 100
 const GRID_START = 5
 const GRID_MAX = 10
 const HEAT_SPREAD_RATIO = 0.44
@@ -42,6 +42,7 @@ const LEGACY_UTILITY_OFFER_ID_ALIASES: Record<string, string> = {
 
 type Phase = 'setup' | 'running' | 'won' | 'lost'
 type AutosaveState = 'idle' | 'saving' | 'error'
+type SimulationSpeed = 'normal' | 'fast' | 'veryFast'
 
 interface GameState {
   runId: number | null
@@ -147,9 +148,11 @@ export function useDataCenterGame() {
   const runSlots = ref<DataCenterRunRecord[]>([])
   const movingRackId = ref<string | null>(null)
   const autosaveState = ref<AutosaveState>('idle')
+  const simulationSpeed = ref<SimulationSpeed>('normal')
 
   let tickHandle: number | null = null
   let saveInFlight = false
+  let simulatedSecondsBuffer = 0
 
   const location = computed(() => {
     if (!state.locationId) return null
@@ -232,6 +235,12 @@ export function useDataCenterGame() {
     return multiplier > 0 ? multiplier : 1
   }
 
+  const getSimulationRate = (): number => {
+    if (simulationSpeed.value === 'fast') return 60
+    if (simulationSpeed.value === 'veryFast') return 600
+    return 1
+  }
+
   const getRackHeatContribution = (rack: PlacedRack): number => {
     const supplierHeatMultiplier = getSupplierHeatMultiplier(rack.supplierId)
     if (rack.heat >= 0) {
@@ -298,6 +307,8 @@ export function useDataCenterGame() {
     state.lastDaySummary = null
     movingRackId.value = null
     autosaveState.value = 'idle'
+    simulationSpeed.value = 'normal'
+    simulatedSecondsBuffer = 0
   }
 
   const applyFreshRun = (locationId: LocationId, runName: string) => {
@@ -328,6 +339,8 @@ export function useDataCenterGame() {
     state.lastDaySummary = null
     movingRackId.value = null
     autosaveState.value = 'idle'
+    simulationSpeed.value = 'normal'
+    simulatedSecondsBuffer = 0
   }
 
   const ensureHeatMapShape = () => {
@@ -406,6 +419,8 @@ export function useDataCenterGame() {
 
     movingRackId.value = null
     autosaveState.value = 'idle'
+    simulationSpeed.value = 'normal'
+    simulatedSecondsBuffer = 0
   }
 
   const snapshot = (): DataCenterRunSnapshot => {
@@ -706,18 +721,32 @@ export function useDataCenterGame() {
     state.secondsIntoDay = 0
   }
 
+  const advanceSimulationSeconds = (seconds: number): number => {
+    let completedDays = 0
+    for (let tickIndex = 0; tickIndex < seconds; tickIndex += 1) {
+      if (state.phase !== 'running') break
+      state.secondsIntoDay += 1
+      applyHeatTick()
+
+      if (state.secondsIntoDay >= DAY_DURATION_SECONDS) {
+        applyDayEnd()
+        completedDays += 1
+      }
+    }
+    return completedDays
+  }
+
   const tick = async () => {
     if (state.phase !== 'running' || state.paused) return
 
-    state.secondsIntoDay += 1
-    applyHeatTick()
+    simulatedSecondsBuffer += (TICK_MS / 1000) * getSimulationRate()
+    const secondsToProcess = Math.floor(simulatedSecondsBuffer)
+    if (secondsToProcess <= 0) return
+    simulatedSecondsBuffer -= secondsToProcess
 
-    if (state.secondsIntoDay >= DAY_DURATION_SECONDS) {
-      applyDayEnd()
-
-      if (auth.isAuthenticated && state.runId && state.phase !== 'setup') {
-        await persistCurrentRun()
-      }
+    const completedDays = advanceSimulationSeconds(secondsToProcess)
+    if (completedDays > 0 && auth.isAuthenticated && state.runId && state.phase !== 'setup') {
+      await persistCurrentRun()
     }
   }
 
@@ -725,21 +754,13 @@ export function useDataCenterGame() {
     if (state.phase !== 'running') return false
 
     const remainingTicks = Math.max(1, DAY_DURATION_SECONDS - state.secondsIntoDay)
-    for (let tickIndex = 0; tickIndex < remainingTicks; tickIndex += 1) {
-      if (state.phase !== 'running') break
-      state.secondsIntoDay += 1
-      applyHeatTick()
+    const completedDays = advanceSimulationSeconds(remainingTicks)
+
+    if (completedDays > 0 && auth.isAuthenticated && state.runId && state.phase !== 'setup') {
+      await persistCurrentRun()
     }
 
-    if (state.phase === 'running' && state.secondsIntoDay >= DAY_DURATION_SECONDS) {
-      applyDayEnd()
-
-      if (auth.isAuthenticated && state.runId && state.phase !== 'setup') {
-        await persistCurrentRun()
-      }
-    }
-
-    return true
+    return completedDays > 0
   }
 
   const startTicking = () => {
@@ -876,6 +897,18 @@ export function useDataCenterGame() {
     state.paused = !state.paused
   }
 
+  const setSimulationSpeed = (speed: SimulationSpeed) => {
+    simulationSpeed.value = speed
+  }
+
+  const toggleFastForward = () => {
+    simulationSpeed.value = simulationSpeed.value === 'fast' ? 'normal' : 'fast'
+  }
+
+  const toggleVeryFastForward = () => {
+    simulationSpeed.value = simulationSpeed.value === 'veryFast' ? 'normal' : 'veryFast'
+  }
+
   const bootstrap = async () => {
     auth.loading = true
     auth.lastError = null
@@ -1002,6 +1035,7 @@ export function useDataCenterGame() {
     runSlots,
     movingRackId,
     autosaveState,
+    simulationSpeed,
     location,
     offersBySupplier,
     occupiedTiles,
@@ -1034,6 +1068,9 @@ export function useDataCenterGame() {
     expandCols,
     mitigateBacklash,
     togglePause,
+    setSimulationSpeed,
+    toggleFastForward,
+    toggleVeryFastForward,
     skipToNextDay,
     resetStateForSetup
   }
